@@ -61,7 +61,7 @@ export async function uploadImage(
   contentType: string
 ): Promise<string> {
   const bucket = await getImageBucket(env);
-  const uploadStream = bucket.openUploadStream(filename, { contentType });
+  const uploadStream = bucket.openUploadStream(filename, { metadata: { contentType } });
   await new Promise<void>((resolve, reject) => {
     uploadStream.on("finish", () => resolve());
     uploadStream.on("error", reject);
@@ -86,7 +86,7 @@ export async function downloadImage(
   }
   return {
     bytes: new Uint8Array(Buffer.concat(chunks)),
-    contentType: (file.contentType as string | undefined) ?? "application/octet-stream",
+    contentType: ((file.metadata as Record<string, unknown> | undefined)?.contentType as string | undefined) ?? "application/octet-stream",
   };
 }
 
