@@ -1,8 +1,13 @@
 name: Deploy Worker
 
-# The memory-diary Worker (worker/) deploys from main through this workflow. A pull request that
-# touches the Worker gets a type-check and a dry-run build instead, so a bundle that will not
-# build is caught before it reaches main.
+# The memory-diary Worker (worker/) deploys from main. A pull request that touches the Worker
+# gets a type-check and a dry-run build instead, so a bundle that will not build is caught
+# before it reaches main.
+#
+# The CI fleet (.fleet/pipeline.json, HarithKavish/ci) deploys main while the repository variable
+# DEPLOY_VIA is "fleet". This workflow's deploy job is then the backup: a push skips it, so main
+# is never deployed twice, and a manual run (Actions > Deploy Worker > Run workflow) still
+# deploys. If the fleet is down, run it by hand or delete DEPLOY_VIA.
 on:
   push:
     branches: [main]
@@ -49,7 +54,12 @@ jobs:
         run: npm run deploy -- --dry-run --outdir dist
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Only main is production. A push deploys only when the fleet does not (see DEPLOY_VIA at
+    # the top); a manual run always does.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && vars.DEPLOY_VIA != 'fleet'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Holds the Cloudflare token once it moves out of the repository secrets; restrict it
