@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "dir": "worker",
+  "install": "npm ci --ignore-scripts",
+  "checks": [
+    "npm run typecheck",
+    "npx --yes wrangler@4.176.2 deploy --dry-run --outdir dist"
+  ],
+  "deploy": {
+    "target": "cloudflare-worker",
+    "account": "harithkavish",
+    "branches": { "main": "production" }
+  }
+}
