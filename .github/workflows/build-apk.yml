@@ -116,7 +116,9 @@ jobs:
 
       - name: Analyze
         working-directory: app
-        run: flutter analyze
+        # Flutter follows the stable channel, whose new releases add deprecation notices (info).
+        # Those must not block a release; warnings and errors still do.
+        run: flutter analyze --no-fatal-infos
 
       - name: Build release APK
         working-directory: app
