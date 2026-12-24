@@ -1,36 +1,84 @@
 name: Deploy Worker
 
+# The memory-diary Worker (worker/) deploys from main. A pull request that touches the Worker
+# gets a type-check and a dry-run build instead, so a bundle that will not build is caught
+# before it reaches main.
+#
+# The CI fleet (.fleet/pipeline.json, HarithKavish/ci) deploys main while the repository variable
+# DEPLOY_VIA is "fleet". This workflow's deploy job is then the backup: a push skips it, so main
+# is never deployed twice, and a manual run (Actions > Deploy Worker > Run workflow) still
+# deploys. If the fleet is down, run it by hand or delete DEPLOY_VIA.
 on:
   push:
     branches: [main]
     paths:
       - "worker/**"
       - ".github/workflows/deploy-worker.yml"
+  pull_request:
+    paths:
+      - "worker/**"
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch: {}
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+permissions:
+  contents: read
 
-      - uses: actions/setup-node@v4
+# One deploy at a time; a newer run waits rather than racing an older one.
+concurrency:
+  group: deploy-worker-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: worker/package-lock.json
+      - run: npm ci --ignore-scripts # the lockfile, exactly; no install scripts
+      - run: npm run typecheck
+      - name: Build the bundle without deploying it
+        # The lockfile's wrangler, through the package's deploy script. npx would fetch and
+        # run an unpinned wrangler from npm if the local one were ever missing.
+        run: npm run deploy -- --dry-run --outdir dist
 
-      - name: Install dependencies
+  deploy:
+    # Only main is production. A push deploys only when the fleet does not (see DEPLOY_VIA at
+    # the top); a manual run always does.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && vars.DEPLOY_VIA != 'fleet'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Holds the Cloudflare token once it moves out of the repository secrets; restrict it
+    # to main (Settings > Environments) so a workflow on any other branch cannot read it.
+    environment: cloudflare-workers
+    defaults:
+      run:
         working-directory: worker
-        run: npm install
-
-      - name: Typecheck
-        working-directory: worker
-        run: npm run typecheck
-
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts # the lockfile, exactly; no install scripts
+      - run: npm run typecheck
       - name: Deploy
-        working-directory: worker
-        run: npx wrangler deploy
+        run: npm run deploy # the lockfile's wrangler, never one npx fetches
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
