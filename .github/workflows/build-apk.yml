@@ -11,6 +11,7 @@ on:
     branches: [development]
     paths:
       - "app/**"
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: write # needed for `gh release create` on a tag push
@@ -24,7 +25,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          # The Android tools in current stable Flutter call Java 21 APIs (lint crashes on 17).
+          java-version: "21"
 
       # subosito/flutter-action v2 @ 1a449444c387b1966244ae4d4f8c696479add0b2 (resolved 2026-10-12)
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
